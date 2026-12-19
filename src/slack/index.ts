@@ -210,6 +210,8 @@ const getUserProfileTool: Tool = {
   },
 };
 
+const UPSTREAM_TIMEOUT_MS = 20_000;
+
 class SlackClient {
   private botHeaders: { Authorization: string; "Content-Type": string };
 
@@ -218,6 +220,14 @@ class SlackClient {
       Authorization: `Bearer ${botToken}`,
       "Content-Type": "application/json",
     };
+  }
+
+  // Gives up on an upstream that does not answer in time.
+  private slackFetch(url: string, init: RequestInit): Promise<Response> {
+    return fetch(url, {
+      ...init,
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+    });
   }
 
   async getChannels(limit: number = 100, cursor?: string): Promise<any> {
@@ -234,7 +244,7 @@ class SlackClient {
         params.append("cursor", cursor);
       }
   
-      const response = await fetch(
+      const response = await this.slackFetch(
         `https://slack.com/api/conversations.list?${params}`,
         { headers: this.botHeaders },
       );
@@ -250,7 +260,7 @@ class SlackClient {
         channel: channelId,
       });
 
-      const response = await fetch(
+      const response = await this.slackFetch(
         `https://slack.com/api/conversations.info?${params}`,
         { headers: this.botHeaders }
       );
@@ -269,7 +279,7 @@ class SlackClient {
   }
 
   async postMessage(channel_id: string, text: string): Promise<any> {
-    const response = await fetch("https://slack.com/api/chat.postMessage", {
+    const response = await this.slackFetch("https://slack.com/api/chat.postMessage", {
       method: "POST",
       headers: this.botHeaders,
       body: JSON.stringify({
@@ -286,7 +296,7 @@ class SlackClient {
     thread_ts: string,
     text: string,
   ): Promise<any> {
-    const response = await fetch("https://slack.com/api/chat.postMessage", {
+    const response = await this.slackFetch("https://slack.com/api/chat.postMessage", {
       method: "POST",
       headers: this.botHeaders,
       body: JSON.stringify({
@@ -304,7 +314,7 @@ class SlackClient {
     timestamp: string,
     reaction: string,
   ): Promise<any> {
-    const response = await fetch("https://slack.com/api/reactions.add", {
+    const response = await this.slackFetch("https://slack.com/api/reactions.add", {
       method: "POST",
       headers: this.botHeaders,
       body: JSON.stringify({
@@ -326,7 +336,7 @@ class SlackClient {
       limit: limit.toString(),
     });
 
-    const response = await fetch(
+    const response = await this.slackFetch(
       `https://slack.com/api/conversations.history?${params}`,
       { headers: this.botHeaders },
     );
@@ -340,7 +350,7 @@ class SlackClient {
       ts: thread_ts,
     });
 
-    const response = await fetch(
+    const response = await this.slackFetch(
       `https://slack.com/api/conversations.replies?${params}`,
       { headers: this.botHeaders },
     );
@@ -358,7 +368,7 @@ class SlackClient {
       params.append("cursor", cursor);
     }
 
-    const response = await fetch(`https://slack.com/api/users.list?${params}`, {
+    const response = await this.slackFetch(`https://slack.com/api/users.list?${params}`, {
       headers: this.botHeaders,
     });
 
@@ -371,7 +381,7 @@ class SlackClient {
       include_labels: "true",
     });
 
-    const response = await fetch(
+    const response = await this.slackFetch(
       `https://slack.com/api/users.profile.get?${params}`,
       { headers: this.botHeaders },
     );
@@ -548,6 +558,7 @@ async function main() {
               }),
             },
           ],
+          isError: true,
         };
       }
     },
