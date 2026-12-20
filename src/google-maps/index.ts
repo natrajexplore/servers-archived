@@ -7,7 +7,21 @@ import {
   ListToolsRequestSchema,
   Tool,
 } from "@modelcontextprotocol/sdk/types.js";
-import fetch from "node-fetch";
+import nodeFetch from "node-fetch";
+
+const UPSTREAM_TIMEOUT_MS = 25_000;
+
+// Give up on an upstream that never answers instead of hanging forever.
+async function fetch(url: string) {
+  try {
+    return await nodeFetch(url, { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
+  } catch (error) {
+    if (error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError")) {
+      throw new Error(`Google Maps API did not respond within ${UPSTREAM_TIMEOUT_MS / 1000} s`);
+    }
+    throw error;
+  }
+}
 
 // Response interfaces
 interface GoogleMapsResponse {
