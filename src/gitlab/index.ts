@@ -6,7 +6,7 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
-import fetch from "node-fetch";
+import nodeFetch, { type RequestInfo, type RequestInit } from "node-fetch";
 import { z } from 'zod';
 import { zodToJsonSchema } from 'zod-to-json-schema';
 import {
@@ -61,6 +61,17 @@ const GITLAB_API_URL = process.env.GITLAB_API_URL || 'https://gitlab.com/api/v4'
 if (!GITLAB_PERSONAL_ACCESS_TOKEN) {
   console.error("GITLAB_PERSONAL_ACCESS_TOKEN environment variable is not set");
   process.exit(1);
+}
+
+// Per-request limit, so that a tool making two sequential requests still answers within 30 s.
+const UPSTREAM_TIMEOUT_MS = 10000;
+
+function fetch(url: RequestInfo, init: RequestInit = {}) {
+  return nodeFetch(url, { ...init, signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
+}
+
+function isUpstreamTimeout(error: unknown): boolean {
+  return error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
 }
 
 async function forkProject(
@@ -501,6 +512,12 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   } catch (error) {
     if (error instanceof z.ZodError) {
       throw new Error(`Invalid arguments: ${error.errors.map(e => `${e.path.join('.')}: ${e.message}`).join(', ')}`);
+    }
+    if (isUpstreamTimeout(error)) {
+      return {
+        content: [{ type: "text", text: `GitLab API did not answer within ${UPSTREAM_TIMEOUT_MS / 1000} s` }],
+        isError: true
+      };
     }
     throw error;
   }
