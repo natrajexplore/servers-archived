@@ -9,6 +9,7 @@ import {
 import nodeFetch, { type RequestInfo, type RequestInit } from "node-fetch";
 import { z } from 'zod';
 import { zodToJsonSchema } from 'zod-to-json-schema';
+import { GitLabApiError } from './errors.js';
 import {
   GitLabForkSchema,
   GitLabReferenceSchema,
@@ -66,8 +67,12 @@ if (!GITLAB_PERSONAL_ACCESS_TOKEN) {
 // Per-request limit, so that a tool making two sequential requests still answers within 30 s.
 const UPSTREAM_TIMEOUT_MS = 10000;
 
-function fetch(url: RequestInfo, init: RequestInit = {}) {
-  return nodeFetch(url, { ...init, signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
+async function fetch(url: RequestInfo, init: RequestInit = {}) {
+  const response = await nodeFetch(url, { ...init, signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
+  if (!response.ok) {
+    throw new GitLabApiError(response.status, response.statusText);
+  }
+  return response;
 }
 
 function isUpstreamTimeout(error: unknown): boolean {
@@ -88,10 +93,6 @@ async function forkProject(
       "Content-Type": "application/json"
     }
   });
-
-  if (!response.ok) {
-    throw new Error(`GitLab API error: ${response.statusText}`);
-  }
 
   return GitLabForkSchema.parse(await response.json());
 }
@@ -115,10 +116,6 @@ async function createBranch(
     }
   );
 
-  if (!response.ok) {
-    throw new Error(`GitLab API error: ${response.statusText}`);
-  }
-
   return GitLabReferenceSchema.parse(await response.json());
 }
 
@@ -140,10 +137,6 @@ async function getFileContents(
       "Authorization": `Bearer ${GITLAB_PERSONAL_ACCESS_TOKEN}`
     }
   });
-
-  if (!response.ok) {
-    throw new Error(`GitLab API error: ${response.statusText}`);
-  }
 
   const data = GitLabContentSchema.parse(await response.json());
   
@@ -176,10 +169,6 @@ async function createIssue(
     }
   );
 
-  if (!response.ok) {
-    throw new Error(`GitLab API error: ${response.statusText}`);
-  }
-
   return GitLabIssueSchema.parse(await response.json());
 }
 
@@ -205,10 +194,6 @@ async function createMergeRequest(
       })
     }
   );
-
-  if (!response.ok) {
-    throw new Error(`GitLab API error: ${response.statusText}`);
-  }
 
   return GitLabMergeRequestSchema.parse(await response.json());
 }
@@ -249,10 +234,6 @@ async function createOrUpdateFile(
     body: JSON.stringify(body)
   });
 
-  if (!response.ok) {
-    throw new Error(`GitLab API error: ${response.statusText}`);
-  }
-
   return GitLabCreateUpdateFileResponseSchema.parse(await response.json());
 }
 
@@ -278,10 +259,6 @@ async function createTree(
       })
     }
   );
-
-  if (!response.ok) {
-    throw new Error(`GitLab API error: ${response.statusText}`);
-  }
 
   return GitLabTreeSchema.parse(await response.json());
 }
@@ -312,10 +289,6 @@ async function createCommit(
     }
   );
 
-  if (!response.ok) {
-    throw new Error(`GitLab API error: ${response.statusText}`);
-  }
-
   return GitLabCommitSchema.parse(await response.json());
 }
 
@@ -334,10 +307,6 @@ async function searchProjects(
       "Authorization": `Bearer ${GITLAB_PERSONAL_ACCESS_TOKEN}`
     }
   });
-
-  if (!response.ok) {
-    throw new Error(`GitLab API error: ${response.statusText}`);
-  }
 
   const projects = await response.json();
   return GitLabSearchResponseSchema.parse({
@@ -362,10 +331,6 @@ async function createRepository(
       initialize_with_readme: options.initialize_with_readme
     })
   });
-
-  if (!response.ok) {
-    throw new Error(`GitLab API error: ${response.statusText}`);
-  }
 
   return GitLabRepositorySchema.parse(await response.json());
 }
@@ -512,6 +477,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   } catch (error) {
     if (error instanceof z.ZodError) {
       throw new Error(`Invalid arguments: ${error.errors.map(e => [e.path.join('.'), e.message].filter(Boolean).join(': ')).join(', ')}`);
+    }
+    if (error instanceof GitLabApiError) {
+      return { content: [{ type: "text", text: error.message }], isError: true };
     }
     if (isUpstreamTimeout(error)) {
       return {
