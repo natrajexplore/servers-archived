@@ -7,6 +7,9 @@ import {
   ListToolsRequestSchema,
   Tool,
 } from "@modelcontextprotocol/sdk/types.js";
+import { assertValidArguments } from "./check-arguments.js";
+import { textResult } from "./text-result.js";
+import { assertUpstreamOk } from "./upstream-error.js";
 
 // Type definitions for tool arguments
 interface ListChannelsArgs {
@@ -210,6 +213,19 @@ const getUserProfileTool: Tool = {
   },
 };
 
+const TOOLS: Tool[] = [
+  listChannelsTool,
+  postMessageTool,
+  replyToThreadTool,
+  addReactionTool,
+  getChannelHistoryTool,
+  getThreadRepliesTool,
+  getUsersTool,
+  getUserProfileTool,
+];
+
+const UPSTREAM_TIMEOUT_MS = 20_000;
+
 class SlackClient {
   private botHeaders: { Authorization: string; "Content-Type": string };
 
@@ -218,6 +234,16 @@ class SlackClient {
       Authorization: `Bearer ${botToken}`,
       "Content-Type": "application/json",
     };
+  }
+
+  // Gives up on an upstream that does not answer in time or answers with an HTTP failure.
+  private async slackFetch(url: string, init: RequestInit): Promise<Response> {
+    const response = await fetch(url, {
+      ...init,
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+    });
+    assertUpstreamOk(response, init.method === "POST");
+    return response;
   }
 
   async getChannels(limit: number = 100, cursor?: string): Promise<any> {
@@ -234,7 +260,7 @@ class SlackClient {
         params.append("cursor", cursor);
       }
   
-      const response = await fetch(
+      const response = await this.slackFetch(
         `https://slack.com/api/conversations.list?${params}`,
         { headers: this.botHeaders },
       );
@@ -250,7 +276,7 @@ class SlackClient {
         channel: channelId,
       });
 
-      const response = await fetch(
+      const response = await this.slackFetch(
         `https://slack.com/api/conversations.info?${params}`,
         { headers: this.botHeaders }
       );
@@ -269,7 +295,7 @@ class SlackClient {
   }
 
   async postMessage(channel_id: string, text: string): Promise<any> {
-    const response = await fetch("https://slack.com/api/chat.postMessage", {
+    const response = await this.slackFetch("https://slack.com/api/chat.postMessage", {
       method: "POST",
       headers: this.botHeaders,
       body: JSON.stringify({
@@ -286,7 +312,7 @@ class SlackClient {
     thread_ts: string,
     text: string,
   ): Promise<any> {
-    const response = await fetch("https://slack.com/api/chat.postMessage", {
+    const response = await this.slackFetch("https://slack.com/api/chat.postMessage", {
       method: "POST",
       headers: this.botHeaders,
       body: JSON.stringify({
@@ -304,7 +330,7 @@ class SlackClient {
     timestamp: string,
     reaction: string,
   ): Promise<any> {
-    const response = await fetch("https://slack.com/api/reactions.add", {
+    const response = await this.slackFetch("https://slack.com/api/reactions.add", {
       method: "POST",
       headers: this.botHeaders,
       body: JSON.stringify({
@@ -326,7 +352,7 @@ class SlackClient {
       limit: limit.toString(),
     });
 
-    const response = await fetch(
+    const response = await this.slackFetch(
       `https://slack.com/api/conversations.history?${params}`,
       { headers: this.botHeaders },
     );
@@ -340,7 +366,7 @@ class SlackClient {
       ts: thread_ts,
     });
 
-    const response = await fetch(
+    const response = await this.slackFetch(
       `https://slack.com/api/conversations.replies?${params}`,
       { headers: this.botHeaders },
     );
@@ -358,7 +384,7 @@ class SlackClient {
       params.append("cursor", cursor);
     }
 
-    const response = await fetch(`https://slack.com/api/users.list?${params}`, {
+    const response = await this.slackFetch(`https://slack.com/api/users.list?${params}`, {
       headers: this.botHeaders,
     });
 
@@ -371,7 +397,7 @@ class SlackClient {
       include_labels: "true",
     });
 
-    const response = await fetch(
+    const response = await this.slackFetch(
       `https://slack.com/api/users.profile.get?${params}`,
       { headers: this.botHeaders },
     );
@@ -411,6 +437,8 @@ async function main() {
     async (request: CallToolRequest) => {
       console.error("Received CallToolRequest:", request);
       try {
+        const tool = TOOLS.find(({ name }) => name === request.params.name);
+        if (tool) assertValidArguments(tool, request.params.arguments ?? {});
         if (!request.params.arguments) {
           throw new Error("No arguments provided");
         }
@@ -423,92 +451,57 @@ async function main() {
               args.limit,
               args.cursor,
             );
-            return {
-              content: [{ type: "text", text: JSON.stringify(response) }],
-            };
+            return textResult(response);
           }
 
           case "slack_post_message": {
             const args = request.params.arguments as unknown as PostMessageArgs;
-            if (!args.channel_id || !args.text) {
-              throw new Error(
-                "Missing required arguments: channel_id and text",
-              );
-            }
             const response = await slackClient.postMessage(
               args.channel_id,
               args.text,
             );
-            return {
-              content: [{ type: "text", text: JSON.stringify(response) }],
-            };
+            return textResult(response);
           }
 
           case "slack_reply_to_thread": {
             const args = request.params
               .arguments as unknown as ReplyToThreadArgs;
-            if (!args.channel_id || !args.thread_ts || !args.text) {
-              throw new Error(
-                "Missing required arguments: channel_id, thread_ts, and text",
-              );
-            }
             const response = await slackClient.postReply(
               args.channel_id,
               args.thread_ts,
               args.text,
             );
-            return {
-              content: [{ type: "text", text: JSON.stringify(response) }],
-            };
+            return textResult(response);
           }
 
           case "slack_add_reaction": {
             const args = request.params.arguments as unknown as AddReactionArgs;
-            if (!args.channel_id || !args.timestamp || !args.reaction) {
-              throw new Error(
-                "Missing required arguments: channel_id, timestamp, and reaction",
-              );
-            }
             const response = await slackClient.addReaction(
               args.channel_id,
               args.timestamp,
               args.reaction,
             );
-            return {
-              content: [{ type: "text", text: JSON.stringify(response) }],
-            };
+            return textResult(response);
           }
 
           case "slack_get_channel_history": {
             const args = request.params
               .arguments as unknown as GetChannelHistoryArgs;
-            if (!args.channel_id) {
-              throw new Error("Missing required argument: channel_id");
-            }
             const response = await slackClient.getChannelHistory(
               args.channel_id,
               args.limit,
             );
-            return {
-              content: [{ type: "text", text: JSON.stringify(response) }],
-            };
+            return textResult(response);
           }
 
           case "slack_get_thread_replies": {
             const args = request.params
               .arguments as unknown as GetThreadRepliesArgs;
-            if (!args.channel_id || !args.thread_ts) {
-              throw new Error(
-                "Missing required arguments: channel_id and thread_ts",
-              );
-            }
             const response = await slackClient.getThreadReplies(
               args.channel_id,
               args.thread_ts,
             );
-            return {
-              content: [{ type: "text", text: JSON.stringify(response) }],
-            };
+            return textResult(response);
           }
 
           case "slack_get_users": {
@@ -517,21 +510,14 @@ async function main() {
               args.limit,
               args.cursor,
             );
-            return {
-              content: [{ type: "text", text: JSON.stringify(response) }],
-            };
+            return textResult(response);
           }
 
           case "slack_get_user_profile": {
             const args = request.params
               .arguments as unknown as GetUserProfileArgs;
-            if (!args.user_id) {
-              throw new Error("Missing required argument: user_id");
-            }
             const response = await slackClient.getUserProfile(args.user_id);
-            return {
-              content: [{ type: "text", text: JSON.stringify(response) }],
-            };
+            return textResult(response);
           }
 
           default:
@@ -548,6 +534,7 @@ async function main() {
               }),
             },
           ],
+          isError: true,
         };
       }
     },
@@ -555,18 +542,7 @@ async function main() {
 
   server.setRequestHandler(ListToolsRequestSchema, async () => {
     console.error("Received ListToolsRequest");
-    return {
-      tools: [
-        listChannelsTool,
-        postMessageTool,
-        replyToThreadTool,
-        addReactionTool,
-        getChannelHistoryTool,
-        getThreadRepliesTool,
-        getUsersTool,
-        getUserProfileTool,
-      ],
-    };
+    return { tools: TOOLS };
   });
 
   const transport = new StdioServerTransport();
