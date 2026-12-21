@@ -51,13 +51,13 @@ export async function githubRequest(
     signal: deadlineSignal(),
   });
 
-  const responseBody = await parseResponseBody(response);
-
   if (!response.ok) {
-    throw createGitHubError(response.status, responseBody);
+    // The status matters more than a body that cannot be read.
+    const errorBody = await parseResponseBody(response).catch(() => undefined);
+    throw createGitHubError(response.status, errorBody);
   }
 
-  return responseBody;
+  return parseResponseBody(response);
 }
 
 export function validateBranchName(branch: string): string {

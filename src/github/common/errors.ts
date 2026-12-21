@@ -54,13 +54,24 @@ export class GitHubConflictError extends GitHubError {
   }
 }
 
+const CHECK_BEFORE_RETRYING =
+  "If this call changes data, check whether the change was made before retrying.";
+
+/** The request failed, and the reply (say, a gateway's HTML page) has no message from GitHub. */
+export class GitHubUnexplainedError extends GitHubError {
+  constructor(status: number, response: unknown) {
+    const advice = status >= 500
+      ? `This is usually temporary, so try again later. ${CHECK_BEFORE_RETRYING}`
+      : "Retrying the same call is unlikely to help.";
+    super(`GitHub API request failed with HTTP status ${status} and no explanation. ${advice}`, status, response);
+    this.name = "GitHubUnexplainedError";
+  }
+}
+
 /** GitHub reported success, but its reply lacks data that the tool needs. */
 export class GitHubReplyError extends Error {
   constructor(fault: string) {
-    super(
-      `Unexpected reply from the GitHub API: ${fault}. ` +
-      "If this call changes data, check whether the change was made before retrying."
-    );
+    super(`Unexpected reply from the GitHub API: ${fault}. ${CHECK_BEFORE_RETRYING}`);
     this.name = "GitHubReplyError";
   }
 }
@@ -91,10 +102,8 @@ export function createGitHubError(status: number, response: any): GitHubError {
         new Date(response?.reset_at || Date.now() + 60000)
       );
     default:
-      return new GitHubError(
-        response?.message || "GitHub API error",
-        status,
-        response
-      );
+      return response?.message
+        ? new GitHubError(response.message, status, response)
+        : new GitHubUnexplainedError(status, response);
   }
 }

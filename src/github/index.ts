@@ -26,6 +26,7 @@ import {
   GitHubRateLimitError,
   GitHubConflictError,
   GitHubReplyError,
+  GitHubUnexplainedError,
   isGitHubError,
 } from './common/errors.js';
 import { withDeadline } from './common/deadline.js';
@@ -329,12 +330,11 @@ async function callTool(request: CallToolRequest) {
             );
           }
           
-          // Safely access error properties
-          throw new Error(
-            `Failed to create issue: ${error.message}${
-              error.stack ? `\nStack: ${error.stack}` : ''
-            }`
-          );
+          if (error instanceof GitHubUnexplainedError) {
+            throw error;
+          }
+
+          throw new Error(`Failed to create issue: ${error.message}`);
         }
       }
 
@@ -502,11 +502,11 @@ async function callTool(request: CallToolRequest) {
     if (error instanceof z.ZodError) {
       throw new Error(`Invalid input: ${JSON.stringify(error.errors)}`);
     }
+    if (error instanceof GitHubReplyError || error instanceof GitHubUnexplainedError) {
+      return { content: [{ type: "text", text: error.message }], isError: true };
+    }
     if (isGitHubError(error)) {
       throw new Error(formatGitHubError(error));
-    }
-    if (error instanceof GitHubReplyError) {
-      return { content: [{ type: "text", text: error.message }], isError: true };
     }
     throw error;
   }
