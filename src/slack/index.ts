@@ -7,6 +7,7 @@ import {
   ListToolsRequestSchema,
   Tool,
 } from "@modelcontextprotocol/sdk/types.js";
+import { assertValidArguments } from "./check-arguments.js";
 import { assertUpstreamOk } from "./upstream-error.js";
 
 // Type definitions for tool arguments
@@ -210,6 +211,17 @@ const getUserProfileTool: Tool = {
     required: ["user_id"],
   },
 };
+
+const TOOLS: Tool[] = [
+  listChannelsTool,
+  postMessageTool,
+  replyToThreadTool,
+  addReactionTool,
+  getChannelHistoryTool,
+  getThreadRepliesTool,
+  getUsersTool,
+  getUserProfileTool,
+];
 
 const UPSTREAM_TIMEOUT_MS = 20_000;
 
@@ -424,6 +436,8 @@ async function main() {
     async (request: CallToolRequest) => {
       console.error("Received CallToolRequest:", request);
       try {
+        const tool = TOOLS.find(({ name }) => name === request.params.name);
+        if (tool) assertValidArguments(tool, request.params.arguments ?? {});
         if (!request.params.arguments) {
           throw new Error("No arguments provided");
         }
@@ -443,11 +457,6 @@ async function main() {
 
           case "slack_post_message": {
             const args = request.params.arguments as unknown as PostMessageArgs;
-            if (!args.channel_id || !args.text) {
-              throw new Error(
-                "Missing required arguments: channel_id and text",
-              );
-            }
             const response = await slackClient.postMessage(
               args.channel_id,
               args.text,
@@ -460,11 +469,6 @@ async function main() {
           case "slack_reply_to_thread": {
             const args = request.params
               .arguments as unknown as ReplyToThreadArgs;
-            if (!args.channel_id || !args.thread_ts || !args.text) {
-              throw new Error(
-                "Missing required arguments: channel_id, thread_ts, and text",
-              );
-            }
             const response = await slackClient.postReply(
               args.channel_id,
               args.thread_ts,
@@ -477,11 +481,6 @@ async function main() {
 
           case "slack_add_reaction": {
             const args = request.params.arguments as unknown as AddReactionArgs;
-            if (!args.channel_id || !args.timestamp || !args.reaction) {
-              throw new Error(
-                "Missing required arguments: channel_id, timestamp, and reaction",
-              );
-            }
             const response = await slackClient.addReaction(
               args.channel_id,
               args.timestamp,
@@ -495,9 +494,6 @@ async function main() {
           case "slack_get_channel_history": {
             const args = request.params
               .arguments as unknown as GetChannelHistoryArgs;
-            if (!args.channel_id) {
-              throw new Error("Missing required argument: channel_id");
-            }
             const response = await slackClient.getChannelHistory(
               args.channel_id,
               args.limit,
@@ -510,11 +506,6 @@ async function main() {
           case "slack_get_thread_replies": {
             const args = request.params
               .arguments as unknown as GetThreadRepliesArgs;
-            if (!args.channel_id || !args.thread_ts) {
-              throw new Error(
-                "Missing required arguments: channel_id and thread_ts",
-              );
-            }
             const response = await slackClient.getThreadReplies(
               args.channel_id,
               args.thread_ts,
@@ -538,9 +529,6 @@ async function main() {
           case "slack_get_user_profile": {
             const args = request.params
               .arguments as unknown as GetUserProfileArgs;
-            if (!args.user_id) {
-              throw new Error("Missing required argument: user_id");
-            }
             const response = await slackClient.getUserProfile(args.user_id);
             return {
               content: [{ type: "text", text: JSON.stringify(response) }],
@@ -569,18 +557,7 @@ async function main() {
 
   server.setRequestHandler(ListToolsRequestSchema, async () => {
     console.error("Received ListToolsRequest");
-    return {
-      tools: [
-        listChannelsTool,
-        postMessageTool,
-        replyToThreadTool,
-        addReactionTool,
-        getChannelHistoryTool,
-        getThreadRepliesTool,
-        getUsersTool,
-        getUserProfileTool,
-      ],
-    };
+    return { tools: TOOLS };
   });
 
   const transport = new StdioServerTransport();
