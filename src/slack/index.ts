@@ -7,6 +7,7 @@ import {
   ListToolsRequestSchema,
   Tool,
 } from "@modelcontextprotocol/sdk/types.js";
+import { assertUpstreamOk } from "./upstream-error.js";
 
 // Type definitions for tool arguments
 interface ListChannelsArgs {
@@ -222,12 +223,14 @@ class SlackClient {
     };
   }
 
-  // Gives up on an upstream that does not answer in time.
-  private slackFetch(url: string, init: RequestInit): Promise<Response> {
-    return fetch(url, {
+  // Gives up on an upstream that does not answer in time or answers with an HTTP failure.
+  private async slackFetch(url: string, init: RequestInit): Promise<Response> {
+    const response = await fetch(url, {
       ...init,
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     });
+    assertUpstreamOk(response, init.method === "POST");
+    return response;
   }
 
   async getChannels(limit: number = 100, cursor?: string): Promise<any> {
