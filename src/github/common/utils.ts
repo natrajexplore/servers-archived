@@ -1,4 +1,5 @@
 import { getUserAgent } from "universal-user-agent";
+import { deadlineSignal } from "./deadline.js";
 import { createGitHubError } from "./errors.js";
 import { VERSION } from "./version.js";
 
@@ -47,6 +48,7 @@ export async function githubRequest(
     method: options.method || "GET",
     headers,
     body: options.body ? JSON.stringify(options.body) : undefined,
+    signal: deadlineSignal(),
   });
 
   const responseBody = await parseResponseBody(response);

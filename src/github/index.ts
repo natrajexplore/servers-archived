@@ -26,6 +26,7 @@ import {
   GitHubConflictError,
   isGitHubError,
 } from './common/errors.js';
+import { withDeadline } from './common/deadline.js';
 import { VERSION } from "./common/version.js";
 
 // If fetch doesn't exist in global scope, add it
@@ -205,7 +206,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
   };
 });
 
-server.setRequestHandler(CallToolRequestSchema, async (request) => {
+server.setRequestHandler(CallToolRequestSchema, (request) => withDeadline(async () => {
   try {
     if (!request.params.arguments) {
       throw new Error("Arguments are required");
@@ -503,7 +504,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     }
     throw error;
   }
-});
+}));
 
 async function runServer() {
   const transport = new StdioServerTransport();
