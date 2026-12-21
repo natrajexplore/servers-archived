@@ -63,6 +63,8 @@ MCP Server for the Slack API, enabling Claude to interact with Slack workspaces.
      - `user_id` (string): The user's ID
    - Returns: Detailed user profile information
 
+Answers over 49,000 characters are cut, with a label at the end that says so. If the tool takes a `limit`, ask again with a smaller one.
+
 ## Setup
 
 1. Create a Slack App:
