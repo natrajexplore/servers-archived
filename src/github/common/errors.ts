@@ -54,6 +54,17 @@ export class GitHubConflictError extends GitHubError {
   }
 }
 
+/** GitHub reported success, but its reply lacks data that the tool needs. */
+export class GitHubReplyError extends Error {
+  constructor(fault: string) {
+    super(
+      `Unexpected reply from the GitHub API: ${fault}. ` +
+      "If this call changes data, check whether the change was made before retrying."
+    );
+    this.name = "GitHubReplyError";
+  }
+}
+
 export function isGitHubError(error: unknown): error is GitHubError {
   return error instanceof GitHubError;
 }

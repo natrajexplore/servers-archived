@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseReply } from "../common/reply.js";
 import { githubRequest } from "../common/utils.js";
 import { GitHubRepositorySchema, GitHubSearchResponseSchema } from "../common/types.js";
 
@@ -31,7 +32,7 @@ export async function createRepository(options: CreateRepositoryOptions) {
     method: "POST",
     body: options,
   });
-  return GitHubRepositorySchema.parse(response);
+  return parseReply(GitHubRepositorySchema, response);
 }
 
 export async function searchRepositories(
@@ -45,7 +46,7 @@ export async function searchRepositories(
   url.searchParams.append("per_page", perPage.toString());
 
   const response = await githubRequest(url.toString());
-  return GitHubSearchResponseSchema.parse(response);
+  return parseReply(GitHubSearchResponseSchema, response);
 }
 
 export async function forkRepository(
@@ -58,8 +59,9 @@ export async function forkRepository(
     : `https://api.github.com/repos/${owner}/${repo}/forks`;
 
   const response = await githubRequest(url, { method: "POST" });
-  return GitHubRepositorySchema.extend({
+  const forkSchema = GitHubRepositorySchema.extend({
     parent: GitHubRepositorySchema,
     source: GitHubRepositorySchema,
-  }).parse(response);
+  });
+  return parseReply(forkSchema, response);
 }
