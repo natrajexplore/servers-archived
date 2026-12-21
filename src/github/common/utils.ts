@@ -1,4 +1,5 @@
 import { getUserAgent } from "universal-user-agent";
+import { deadlineSignal } from "./deadline.js";
 import { createGitHubError } from "./errors.js";
 import { VERSION } from "./version.js";
 
@@ -47,15 +48,16 @@ export async function githubRequest(
     method: options.method || "GET",
     headers,
     body: options.body ? JSON.stringify(options.body) : undefined,
+    signal: deadlineSignal(),
   });
 
-  const responseBody = await parseResponseBody(response);
-
   if (!response.ok) {
-    throw createGitHubError(response.status, responseBody);
+    // The status matters more than a body that cannot be read.
+    const errorBody = await parseResponseBody(response).catch(() => undefined);
+    throw createGitHubError(response.status, errorBody);
   }
 
-  return responseBody;
+  return parseResponseBody(response);
 }
 
 export function validateBranchName(branch: string): string {

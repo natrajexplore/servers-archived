@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseReply } from "../common/reply.js";
 import { githubRequest } from "../common/utils.js";
 import {
   GitHubPullRequestSchema,
@@ -182,7 +183,7 @@ export async function createPullRequest(
     }
   );
 
-  return GitHubPullRequestSchema.parse(response);
+  return parseReply(GitHubPullRequestSchema, response);
 }
 
 export async function getPullRequest(
@@ -193,7 +194,7 @@ export async function getPullRequest(
   const response = await githubRequest(
     `https://api.github.com/repos/${owner}/${repo}/pulls/${pullNumber}`
   );
-  return GitHubPullRequestSchema.parse(response);
+  return parseReply(GitHubPullRequestSchema, response);
 }
 
 export async function listPullRequests(
@@ -212,7 +213,7 @@ export async function listPullRequests(
   if (options.page) url.searchParams.append('page', options.page.toString());
 
   const response = await githubRequest(url.toString());
-  return z.array(GitHubPullRequestSchema).parse(response);
+  return parseReply(z.array(GitHubPullRequestSchema), response);
 }
 
 export async function createPullRequestReview(
@@ -228,7 +229,7 @@ export async function createPullRequestReview(
       body: options,
     }
   );
-  return PullRequestReviewSchema.parse(response);
+  return parseReply(PullRequestReviewSchema, response);
 }
 
 export async function mergePullRequest(
@@ -254,7 +255,7 @@ export async function getPullRequestFiles(
   const response = await githubRequest(
     `https://api.github.com/repos/${owner}/${repo}/pulls/${pullNumber}/files`
   );
-  return z.array(PullRequestFileSchema).parse(response);
+  return parseReply(z.array(PullRequestFileSchema), response);
 }
 
 export async function updatePullRequestBranch(
@@ -262,8 +263,8 @@ export async function updatePullRequestBranch(
   repo: string,
   pullNumber: number,
   expectedHeadSha?: string
-): Promise<void> {
-  await githubRequest(
+): Promise<unknown> {
+  return githubRequest(
     `https://api.github.com/repos/${owner}/${repo}/pulls/${pullNumber}/update-branch`,
     {
       method: "PUT",
@@ -280,7 +281,7 @@ export async function getPullRequestComments(
   const response = await githubRequest(
     `https://api.github.com/repos/${owner}/${repo}/pulls/${pullNumber}/comments`
   );
-  return z.array(PullRequestCommentSchema).parse(response);
+  return parseReply(z.array(PullRequestCommentSchema), response);
 }
 
 export async function getPullRequestReviews(
@@ -291,7 +292,7 @@ export async function getPullRequestReviews(
   const response = await githubRequest(
     `https://api.github.com/repos/${owner}/${repo}/pulls/${pullNumber}/reviews`
   );
-  return z.array(PullRequestReviewSchema).parse(response);
+  return parseReply(z.array(PullRequestReviewSchema), response);
 }
 
 export async function getPullRequestStatus(
@@ -307,5 +308,5 @@ export async function getPullRequestStatus(
   const response = await githubRequest(
     `https://api.github.com/repos/${owner}/${repo}/commits/${sha}/status`
   );
-  return CombinedStatusSchema.parse(response);
+  return parseReply(CombinedStatusSchema, response);
 }

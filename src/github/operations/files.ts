@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseReply } from "../common/reply.js";
 import { githubRequest } from "../common/utils.js";
 import {
   GitHubContentSchema,
@@ -81,7 +82,7 @@ export async function getFileContents(
   }
 
   const response = await githubRequest(url);
-  const data = GitHubContentSchema.parse(response);
+  const data = parseReply(GitHubContentSchema, response);
 
   // If it's a file, decode the content
   if (!Array.isArray(data) && data.content) {
@@ -127,7 +128,7 @@ export async function createOrUpdateFile(
     body,
   });
 
-  return GitHubCreateUpdateFileResponseSchema.parse(response);
+  return parseReply(GitHubCreateUpdateFileResponseSchema, response);
 }
 
 async function createTree(
@@ -154,7 +155,7 @@ async function createTree(
     }
   );
 
-  return GitHubTreeSchema.parse(response);
+  return parseReply(GitHubTreeSchema, response);
 }
 
 async function createCommit(
@@ -176,7 +177,7 @@ async function createCommit(
     }
   );
 
-  return GitHubCommitSchema.parse(response);
+  return parseReply(GitHubCommitSchema, response);
 }
 
 async function updateReference(
@@ -196,7 +197,7 @@ async function updateReference(
     }
   );
 
-  return GitHubReferenceSchema.parse(response);
+  return parseReply(GitHubReferenceSchema, response);
 }
 
 export async function pushFiles(
@@ -210,7 +211,7 @@ export async function pushFiles(
     `https://api.github.com/repos/${owner}/${repo}/git/refs/heads/${branch}`
   );
 
-  const ref = GitHubReferenceSchema.parse(refResponse);
+  const ref = parseReply(GitHubReferenceSchema, refResponse);
   const commitSha = ref.object.sha;
 
   const tree = await createTree(owner, repo, files, commitSha);

@@ -2,6 +2,7 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
+  CallToolRequest,
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
@@ -24,8 +25,12 @@ import {
   GitHubPermissionError,
   GitHubRateLimitError,
   GitHubConflictError,
+  GitHubReplyError,
+  GitHubUnexplainedError,
   isGitHubError,
 } from './common/errors.js';
+import { withDeadline } from './common/deadline.js';
+import { limitOutput } from './common/output.js';
 import { VERSION } from "./common/version.js";
 
 // If fetch doesn't exist in global scope, add it
@@ -205,7 +210,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
   };
 });
 
-server.setRequestHandler(CallToolRequestSchema, async (request) => {
+async function callTool(request: CallToolRequest) {
   try {
     if (!request.params.arguments) {
       throw new Error("Arguments are required");
@@ -325,12 +330,11 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             );
           }
           
-          // Safely access error properties
-          throw new Error(
-            `Failed to create issue: ${error.message}${
-              error.stack ? `\nStack: ${error.stack}` : ''
-            }`
-          );
+          if (error instanceof GitHubUnexplainedError) {
+            throw error;
+          }
+
+          throw new Error(`Failed to create issue: ${error.message}`);
         }
       }
 
@@ -469,9 +473,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       case "update_pull_request_branch": {
         const args = pulls.UpdatePullRequestBranchSchema.parse(request.params.arguments);
         const { owner, repo, pull_number, expected_head_sha } = args;
-        await pulls.updatePullRequestBranch(owner, repo, pull_number, expected_head_sha);
+        const reply = await pulls.updatePullRequestBranch(owner, repo, pull_number, expected_head_sha);
         return {
-          content: [{ type: "text", text: JSON.stringify({ success: true }, null, 2) }],
+          content: [{ type: "text", text: JSON.stringify({ success: true, reply }, null, 2) }],
         };
       }
 
@@ -498,12 +502,19 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     if (error instanceof z.ZodError) {
       throw new Error(`Invalid input: ${JSON.stringify(error.errors)}`);
     }
+    if (error instanceof GitHubReplyError || error instanceof GitHubUnexplainedError) {
+      return { content: [{ type: "text", text: error.message }], isError: true };
+    }
     if (isGitHubError(error)) {
       throw new Error(formatGitHubError(error));
     }
     throw error;
   }
-});
+}
+
+server.setRequestHandler(CallToolRequestSchema, (request) =>
+  withDeadline(async () => limitOutput(await callTool(request)))
+);
 
 async function runServer() {
   const transport = new StdioServerTransport();
