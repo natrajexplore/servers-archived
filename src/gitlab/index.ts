@@ -511,7 +511,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     }
   } catch (error) {
     if (error instanceof z.ZodError) {
-      throw new Error(`Invalid arguments: ${error.errors.map(e => `${e.path.join('.')}: ${e.message}`).join(', ')}`);
+      throw new Error(`Invalid arguments: ${error.errors.map(e => [e.path.join('.'), e.message].filter(Boolean).join(': ')).join(', ')}`);
     }
     if (isUpstreamTimeout(error)) {
       return {
