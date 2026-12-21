@@ -307,6 +307,18 @@ Description: ${descData.descriptions[poi.id] || 'No description available'}
   }).join('\n---\n') || 'No local results found';
 }
 
+// Upstream text kept in one answer; the truncation label is added on top
+const MAX_OUTPUT_CHARS = 40_000;
+
+function limitOutput(text: string): string {
+  if (text.length <= MAX_OUTPUT_CHARS) {
+    return text;
+  }
+  // Do not leave half of a surrogate pair at the cut
+  const kept = text.slice(0, MAX_OUTPUT_CHARS).replace(/[\uD800-\uDBFF]$/, '');
+  return `${kept}\n\n[Output truncated: showing the first ${kept.length} of ${text.length} characters; the last entry may be incomplete]`;
+}
+
 // Tool handlers
 server.setRequestHandler(ListToolsRequestSchema, async () => ({
   tools: [WEB_SEARCH_TOOL, LOCAL_SEARCH_TOOL],
@@ -328,7 +340,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const { query, count = 10 } = args;
         const results = await performWebSearch(query, count);
         return {
-          content: [{ type: "text", text: results }],
+          content: [{ type: "text", text: limitOutput(results) }],
           isError: false,
         };
       }
@@ -340,7 +352,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const { query, count = 5 } = args;
         const results = await performLocalSearch(query, count);
         return {
-          content: [{ type: "text", text: results }],
+          content: [{ type: "text", text: limitOutput(results) }],
           isError: false,
         };
       }
@@ -356,7 +368,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       content: [
         {
           type: "text",
-          text: `Error: ${error instanceof Error ? error.message : String(error)}`,
+          text: limitOutput(`Error: ${error instanceof Error ? error.message : String(error)}`),
         },
       ],
       isError: true,
