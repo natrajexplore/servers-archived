@@ -10,6 +10,7 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import fetch from "node-fetch";
 import open from "open";
+import { explainUpstreamErrors } from "./upstream-error.js";
 
 const server = new Server(
   {
@@ -29,6 +30,7 @@ if (!process.env.EVERART_API_KEY) {
   process.exit(1);
 }
 
+explainUpstreamErrors();
 const client = new EverArt.default(process.env.EVERART_API_KEY);
 
 server.setRequestHandler(ListToolsRequestSchema, async () => ({
