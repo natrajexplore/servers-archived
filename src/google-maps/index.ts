@@ -7,7 +7,7 @@ import {
   ListToolsRequestSchema,
   Tool,
 } from "@modelcontextprotocol/sdk/types.js";
-import fetch from "node-fetch";
+import { fetchJson } from "./upstream.js";
 
 // Response interfaces
 interface GoogleMapsResponse {
@@ -310,8 +310,7 @@ async function handleGeocode(address: string) {
   url.searchParams.append("address", address);
   url.searchParams.append("key", GOOGLE_MAPS_API_KEY);
 
-  const response = await fetch(url.toString());
-  const data = await response.json() as GeocodeResponse;
+  const data = await fetchJson<GeocodeResponse>(url);
 
   if (data.status !== "OK") {
     return {
@@ -341,8 +340,7 @@ async function handleReverseGeocode(latitude: number, longitude: number) {
   url.searchParams.append("latlng", `${latitude},${longitude}`);
   url.searchParams.append("key", GOOGLE_MAPS_API_KEY);
 
-  const response = await fetch(url.toString());
-  const data = await response.json() as GeocodeResponse;
+  const data = await fetchJson<GeocodeResponse>(url);
 
   if (data.status !== "OK") {
     return {
@@ -383,8 +381,7 @@ async function handlePlaceSearch(
     url.searchParams.append("radius", radius.toString());
   }
 
-  const response = await fetch(url.toString());
-  const data = await response.json() as PlacesSearchResponse;
+  const data = await fetchJson<PlacesSearchResponse>(url);
 
   if (data.status !== "OK") {
     return {
@@ -419,8 +416,7 @@ async function handlePlaceDetails(place_id: string) {
   url.searchParams.append("place_id", place_id);
   url.searchParams.append("key", GOOGLE_MAPS_API_KEY);
 
-  const response = await fetch(url.toString());
-  const data = await response.json() as PlaceDetailsResponse;
+  const data = await fetchJson<PlaceDetailsResponse>(url);
 
   if (data.status !== "OK") {
     return {
@@ -460,8 +456,7 @@ async function handleDistanceMatrix(
   url.searchParams.append("mode", mode);
   url.searchParams.append("key", GOOGLE_MAPS_API_KEY);
 
-  const response = await fetch(url.toString());
-  const data = await response.json() as DistanceMatrixResponse;
+  const data = await fetchJson<DistanceMatrixResponse>(url);
 
   if (data.status !== "OK") {
     return {
@@ -500,8 +495,7 @@ async function handleElevation(locations: Array<{ latitude: number; longitude: n
   url.searchParams.append("locations", locationString);
   url.searchParams.append("key", GOOGLE_MAPS_API_KEY);
 
-  const response = await fetch(url.toString());
-  const data = await response.json() as ElevationResponse;
+  const data = await fetchJson<ElevationResponse>(url);
 
   if (data.status !== "OK") {
     return {
@@ -539,8 +533,7 @@ async function handleDirections(
   url.searchParams.append("mode", mode);
   url.searchParams.append("key", GOOGLE_MAPS_API_KEY);
 
-  const response = await fetch(url.toString());
-  const data = await response.json() as DirectionsResponse;
+  const data = await fetchJson<DirectionsResponse>(url);
 
   if (data.status !== "OK") {
     return {
