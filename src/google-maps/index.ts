@@ -7,6 +7,7 @@ import {
   ListToolsRequestSchema,
   Tool,
 } from "@modelcontextprotocol/sdk/types.js";
+import { checkArguments, type Schema } from "./arguments.js";
 import { fetchJson } from "./upstream.js";
 
 // Response interfaces
@@ -195,6 +196,7 @@ const SEARCH_PLACES_TOOL: Tool = {
           latitude: { type: "number" },
           longitude: { type: "number" }
         },
+        required: ["latitude", "longitude"],
         description: "Optional center point for the search"
       },
       radius: {
@@ -586,6 +588,11 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
 
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
   try {
+    const tool = MAPS_TOOLS.find(({ name }) => name === request.params.name);
+    if (tool) {
+      checkArguments(request.params.arguments ?? {}, tool.inputSchema as Schema);
+    }
+
     switch (request.params.name) {
       case "maps_geocode": {
         const { address } = request.params.arguments as { address: string };
