@@ -235,7 +235,7 @@ export const GitLabMergeRequestSchema = z.object({
 // API Operation Parameter Schemas
 const ProjectParamsSchema = z.object({
   project_id: z.string().describe("Project ID or URL-encoded path") // Changed from owner/repo to match GitLab API
-});
+}).strict();
 
 export const CreateOrUpdateFileSchema = ProjectParamsSchema.extend({
   file_path: z.string().describe("Path where to create/update the file"),
@@ -250,7 +250,7 @@ export const SearchRepositoriesSchema = z.object({
   search: z.string().describe("Search query"), // Changed from query to match GitLab API
   page: z.number().optional().describe("Page number for pagination (default: 1)"),
   per_page: z.number().optional().describe("Number of results per page (default: 20)")
-});
+}).strict();
 
 export const CreateRepositorySchema = z.object({
   name: z.string().describe("Repository name"),
@@ -259,7 +259,7 @@ export const CreateRepositorySchema = z.object({
     .describe("Repository visibility level"),
   initialize_with_readme: z.boolean().optional()
     .describe("Initialize with README.md")
-});
+}).strict();
 
 export const GetFileContentsSchema = ProjectParamsSchema.extend({
   file_path: z.string().describe("Path to the file or directory"),
@@ -271,7 +271,7 @@ export const PushFilesSchema = ProjectParamsSchema.extend({
   files: z.array(z.object({
     file_path: z.string().describe("Path where to create the file"),
     content: z.string().describe("Content of the file")
-  })).describe("Array of files to push"),
+  }).strict()).describe("Array of files to push"),
   commit_message: z.string().describe("Commit message")
 });
 

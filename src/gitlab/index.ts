@@ -6,7 +6,8 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
-import fetch from "node-fetch";
+import { fetch, withUpstreamDeadline, UPSTREAM_TIMEOUT_MS } from "./upstream.js";
+import { checkResponse, limitOutput, parseArgs, upstreamDataError, upstreamStatusError, UpstreamStatusError } from "./tool-result.js";
 import { z } from 'zod';
 import { zodToJsonSchema } from 'zod-to-json-schema';
 import {
@@ -78,9 +79,7 @@ async function forkProject(
     }
   });
 
-  if (!response.ok) {
-    throw new Error(`GitLab API error: ${response.statusText}`);
-  }
+  checkResponse(response);
 
   return GitLabForkSchema.parse(await response.json());
 }
@@ -104,9 +103,7 @@ async function createBranch(
     }
   );
 
-  if (!response.ok) {
-    throw new Error(`GitLab API error: ${response.statusText}`);
-  }
+  checkResponse(response);
 
   return GitLabReferenceSchema.parse(await response.json());
 }
@@ -130,9 +127,7 @@ async function getFileContents(
     }
   });
 
-  if (!response.ok) {
-    throw new Error(`GitLab API error: ${response.statusText}`);
-  }
+  checkResponse(response);
 
   const data = GitLabContentSchema.parse(await response.json());
   
@@ -165,9 +160,7 @@ async function createIssue(
     }
   );
 
-  if (!response.ok) {
-    throw new Error(`GitLab API error: ${response.statusText}`);
-  }
+  checkResponse(response);
 
   return GitLabIssueSchema.parse(await response.json());
 }
@@ -195,9 +188,7 @@ async function createMergeRequest(
     }
   );
 
-  if (!response.ok) {
-    throw new Error(`GitLab API error: ${response.statusText}`);
-  }
+  checkResponse(response);
 
   return GitLabMergeRequestSchema.parse(await response.json());
 }
@@ -238,9 +229,7 @@ async function createOrUpdateFile(
     body: JSON.stringify(body)
   });
 
-  if (!response.ok) {
-    throw new Error(`GitLab API error: ${response.statusText}`);
-  }
+  checkResponse(response);
 
   return GitLabCreateUpdateFileResponseSchema.parse(await response.json());
 }
@@ -268,9 +257,7 @@ async function createTree(
     }
   );
 
-  if (!response.ok) {
-    throw new Error(`GitLab API error: ${response.statusText}`);
-  }
+  checkResponse(response);
 
   return GitLabTreeSchema.parse(await response.json());
 }
@@ -301,9 +288,7 @@ async function createCommit(
     }
   );
 
-  if (!response.ok) {
-    throw new Error(`GitLab API error: ${response.statusText}`);
-  }
+  checkResponse(response);
 
   return GitLabCommitSchema.parse(await response.json());
 }
@@ -324,9 +309,7 @@ async function searchProjects(
     }
   });
 
-  if (!response.ok) {
-    throw new Error(`GitLab API error: ${response.statusText}`);
-  }
+  checkResponse(response);
 
   const projects = await response.json();
   return GitLabSearchResponseSchema.parse({
@@ -352,9 +335,7 @@ async function createRepository(
     })
   });
 
-  if (!response.ok) {
-    throw new Error(`GitLab API error: ${response.statusText}`);
-  }
+  checkResponse(response);
 
   return GitLabRepositorySchema.parse(await response.json());
 }
@@ -411,7 +392,11 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
   };
 });
 
-server.setRequestHandler(CallToolRequestSchema, async (request) => {
+server.setRequestHandler(CallToolRequestSchema, (request) =>
+  withUpstreamDeadline(() => callTool(request).then((result) => limitOutput(result)), UPSTREAM_TIMEOUT_MS)
+);
+
+async function callTool(request: z.infer<typeof CallToolRequestSchema>) {
   try {
     if (!request.params.arguments) {
       throw new Error("Arguments are required");
@@ -419,13 +404,13 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
     switch (request.params.name) {
       case "fork_repository": {
-        const args = ForkRepositorySchema.parse(request.params.arguments);
+        const args = parseArgs(ForkRepositorySchema, request.params.arguments);
         const fork = await forkProject(args.project_id, args.namespace);
         return { content: [{ type: "text", text: JSON.stringify(fork, null, 2) }] };
       }
 
       case "create_branch": {
-        const args = CreateBranchSchema.parse(request.params.arguments);
+        const args = parseArgs(CreateBranchSchema, request.params.arguments);
         let ref = args.ref;
         if (!ref) {
           ref = "HEAD";
@@ -440,25 +425,25 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       }
 
       case "search_repositories": {
-        const args = SearchRepositoriesSchema.parse(request.params.arguments);
+        const args = parseArgs(SearchRepositoriesSchema, request.params.arguments);
         const results = await searchProjects(args.search, args.page, args.per_page);
         return { content: [{ type: "text", text: JSON.stringify(results, null, 2) }] };
       }
 
       case "create_repository": {
-        const args = CreateRepositorySchema.parse(request.params.arguments);
+        const args = parseArgs(CreateRepositorySchema, request.params.arguments);
         const repository = await createRepository(args);
         return { content: [{ type: "text", text: JSON.stringify(repository, null, 2) }] };
       }
 
       case "get_file_contents": {
-        const args = GetFileContentsSchema.parse(request.params.arguments);
+        const args = parseArgs(GetFileContentsSchema, request.params.arguments);
         const contents = await getFileContents(args.project_id, args.file_path, args.ref);
         return { content: [{ type: "text", text: JSON.stringify(contents, null, 2) }] };
       }
 
       case "create_or_update_file": {
-        const args = CreateOrUpdateFileSchema.parse(request.params.arguments);
+        const args = parseArgs(CreateOrUpdateFileSchema, request.params.arguments);
         const result = await createOrUpdateFile(
           args.project_id,
           args.file_path,
@@ -471,7 +456,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       }
 
       case "push_files": {
-        const args = PushFilesSchema.parse(request.params.arguments);
+        const args = parseArgs(PushFilesSchema, request.params.arguments);
         const result = await createCommit(
           args.project_id,
           args.commit_message,
@@ -482,14 +467,14 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       }
 
       case "create_issue": {
-        const args = CreateIssueSchema.parse(request.params.arguments);
+        const args = parseArgs(CreateIssueSchema, request.params.arguments);
         const { project_id, ...options } = args;
         const issue = await createIssue(project_id, options);
         return { content: [{ type: "text", text: JSON.stringify(issue, null, 2) }] };
       }
 
       case "create_merge_request": {
-        const args = CreateMergeRequestSchema.parse(request.params.arguments);
+        const args = parseArgs(CreateMergeRequestSchema, request.params.arguments);
         const { project_id, ...options } = args;
         const mergeRequest = await createMergeRequest(project_id, options);
         return { content: [{ type: "text", text: JSON.stringify(mergeRequest, null, 2) }] };
@@ -500,11 +485,14 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     }
   } catch (error) {
     if (error instanceof z.ZodError) {
-      throw new Error(`Invalid arguments: ${error.errors.map(e => `${e.path.join('.')}: ${e.message}`).join(', ')}`);
+      return upstreamDataError(error);
+    }
+    if (error instanceof UpstreamStatusError) {
+      return upstreamStatusError(error);
     }
     throw error;
   }
-});
+}
 
 async function runServer() {
   const transport = new StdioServerTransport();
