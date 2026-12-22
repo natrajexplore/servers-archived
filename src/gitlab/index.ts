@@ -6,7 +6,7 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
-import fetch from "node-fetch";
+import { fetch, withUpstreamDeadline, UPSTREAM_TIMEOUT_MS } from "./upstream.js";
 import { z } from 'zod';
 import { zodToJsonSchema } from 'zod-to-json-schema';
 import {
@@ -411,7 +411,11 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
   };
 });
 
-server.setRequestHandler(CallToolRequestSchema, async (request) => {
+server.setRequestHandler(CallToolRequestSchema, (request) =>
+  withUpstreamDeadline(() => callTool(request), UPSTREAM_TIMEOUT_MS)
+);
+
+async function callTool(request: z.infer<typeof CallToolRequestSchema>) {
   try {
     if (!request.params.arguments) {
       throw new Error("Arguments are required");
@@ -504,7 +508,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     }
     throw error;
   }
-});
+}
 
 async function runServer() {
   const transport = new StdioServerTransport();
