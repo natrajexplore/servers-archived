@@ -7,6 +7,7 @@ import {
   ListToolsRequestSchema,
   Tool,
 } from "@modelcontextprotocol/sdk/types.js";
+import { UPSTREAM_TIMEOUT_MS, errorResult, fetchJson } from "./upstream.js";
 
 // Type definitions for tool arguments
 interface ListChannelsArgs {
@@ -213,11 +214,15 @@ const getUserProfileTool: Tool = {
 class SlackClient {
   private botHeaders: { Authorization: string; "Content-Type": string };
 
-  constructor(botToken: string) {
+  constructor(botToken: string, private signal: AbortSignal) {
     this.botHeaders = {
       Authorization: `Bearer ${botToken}`,
       "Content-Type": "application/json",
     };
+  }
+
+  private call(url: string, init: RequestInit = {}): Promise<any> {
+    return fetchJson(url, { headers: this.botHeaders, ...init }, this.signal);
   }
 
   async getChannels(limit: number = 100, cursor?: string): Promise<any> {
@@ -234,12 +239,7 @@ class SlackClient {
         params.append("cursor", cursor);
       }
   
-      const response = await fetch(
-        `https://slack.com/api/conversations.list?${params}`,
-        { headers: this.botHeaders },
-      );
-  
-      return response.json();
+      return this.call(`https://slack.com/api/conversations.list?${params}`);
     }
 
     const predefinedChannelIdsArray = predefinedChannelIds.split(",").map((id: string) => id.trim());
@@ -250,11 +250,9 @@ class SlackClient {
         channel: channelId,
       });
 
-      const response = await fetch(
+      const data = await this.call(
         `https://slack.com/api/conversations.info?${params}`,
-        { headers: this.botHeaders }
       );
-      const data = await response.json();
 
       if (data.ok && data.channel && !data.channel.is_archived) {
         channels.push(data.channel);
@@ -269,16 +267,13 @@ class SlackClient {
   }
 
   async postMessage(channel_id: string, text: string): Promise<any> {
-    const response = await fetch("https://slack.com/api/chat.postMessage", {
+    return this.call("https://slack.com/api/chat.postMessage", {
       method: "POST",
-      headers: this.botHeaders,
       body: JSON.stringify({
         channel: channel_id,
         text: text,
       }),
     });
-
-    return response.json();
   }
 
   async postReply(
@@ -286,17 +281,14 @@ class SlackClient {
     thread_ts: string,
     text: string,
   ): Promise<any> {
-    const response = await fetch("https://slack.com/api/chat.postMessage", {
+    return this.call("https://slack.com/api/chat.postMessage", {
       method: "POST",
-      headers: this.botHeaders,
       body: JSON.stringify({
         channel: channel_id,
         thread_ts: thread_ts,
         text: text,
       }),
     });
-
-    return response.json();
   }
 
   async addReaction(
@@ -304,17 +296,14 @@ class SlackClient {
     timestamp: string,
     reaction: string,
   ): Promise<any> {
-    const response = await fetch("https://slack.com/api/reactions.add", {
+    return this.call("https://slack.com/api/reactions.add", {
       method: "POST",
-      headers: this.botHeaders,
       body: JSON.stringify({
         channel: channel_id,
         timestamp: timestamp,
         name: reaction,
       }),
     });
-
-    return response.json();
   }
 
   async getChannelHistory(
@@ -326,12 +315,7 @@ class SlackClient {
       limit: limit.toString(),
     });
 
-    const response = await fetch(
-      `https://slack.com/api/conversations.history?${params}`,
-      { headers: this.botHeaders },
-    );
-
-    return response.json();
+    return this.call(`https://slack.com/api/conversations.history?${params}`);
   }
 
   async getThreadReplies(channel_id: string, thread_ts: string): Promise<any> {
@@ -340,12 +324,7 @@ class SlackClient {
       ts: thread_ts,
     });
 
-    const response = await fetch(
-      `https://slack.com/api/conversations.replies?${params}`,
-      { headers: this.botHeaders },
-    );
-
-    return response.json();
+    return this.call(`https://slack.com/api/conversations.replies?${params}`);
   }
 
   async getUsers(limit: number = 100, cursor?: string): Promise<any> {
@@ -358,11 +337,7 @@ class SlackClient {
       params.append("cursor", cursor);
     }
 
-    const response = await fetch(`https://slack.com/api/users.list?${params}`, {
-      headers: this.botHeaders,
-    });
-
-    return response.json();
+    return this.call(`https://slack.com/api/users.list?${params}`);
   }
 
   async getUserProfile(user_id: string): Promise<any> {
@@ -371,12 +346,7 @@ class SlackClient {
       include_labels: "true",
     });
 
-    const response = await fetch(
-      `https://slack.com/api/users.profile.get?${params}`,
-      { headers: this.botHeaders },
-    );
-
-    return response.json();
+    return this.call(`https://slack.com/api/users.profile.get?${params}`);
   }
 }
 
@@ -404,12 +374,14 @@ async function main() {
     },
   );
 
-  const slackClient = new SlackClient(botToken);
-
   server.setRequestHandler(
     CallToolRequestSchema,
     async (request: CallToolRequest) => {
       console.error("Received CallToolRequest:", request);
+      const slackClient = new SlackClient(
+        botToken,
+        AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      );
       try {
         if (!request.params.arguments) {
           throw new Error("No arguments provided");
@@ -539,16 +511,7 @@ async function main() {
         }
       } catch (error) {
         console.error("Error executing tool:", error);
-        return {
-          content: [
-            {
-              type: "text",
-              text: JSON.stringify({
-                error: error instanceof Error ? error.message : String(error),
-              }),
-            },
-          ],
-        };
+        return errorResult(error);
       }
     },
   );
