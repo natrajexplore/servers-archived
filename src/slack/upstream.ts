@@ -7,7 +7,19 @@ export async function fetchJson(
   signal: AbortSignal,
 ): Promise<any> {
   const response = await fetch(url, { ...init, signal });
+  if (response.status >= 400) {
+    throw new Error(upstreamStatusMessage(response.status));
+  }
   return response.json();
+}
+
+// Names an upstream HTTP error status and says whether retrying can help.
+export function upstreamStatusMessage(status: number): string {
+  const retryable = status === 429 || status >= 500;
+  const advice = retryable
+    ? "a retry later may succeed"
+    : "a retry will not help until the request or credentials change";
+  return `Slack API answered HTTP ${status}; ${advice}`;
 }
 
 export const OUTPUT_LIMIT_CHARS = 40_000;
