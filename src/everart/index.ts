@@ -10,6 +10,10 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import fetch from "node-fetch";
 import open from "open";
+import { firstGenerationId } from "./generation-id.js";
+import { describeUpstreamError, keepUpstreamStatus } from "./upstream-error.js";
+
+keepUpstreamStatus();
 
 const server = new Server(
   {
@@ -120,7 +124,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
       // Wait for generation to complete
       const completedGen = await client.v1.generations.fetchWithPolling(
-        generation[0].id,
+        firstGenerationId(generation),
       );
 
       const imgUrl = completedGen.image_url;
@@ -140,8 +144,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       };
     } catch (error: unknown) {
       console.error("Detailed error:", error);
-      const errorMessage =
-        error instanceof Error ? error.message : "Unknown error";
+      const errorMessage = describeUpstreamError(error);
       return {
         content: [{ type: "text", text: `Error: ${errorMessage}` }],
         isError: true,
