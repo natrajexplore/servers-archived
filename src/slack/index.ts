@@ -7,7 +7,12 @@ import {
   ListToolsRequestSchema,
   Tool,
 } from "@modelcontextprotocol/sdk/types.js";
-import { UPSTREAM_TIMEOUT_MS, errorResult, fetchJson } from "./upstream.js";
+import {
+  UPSTREAM_TIMEOUT_MS,
+  errorResult,
+  fetchJson,
+  textResult,
+} from "./upstream.js";
 
 // Type definitions for tool arguments
 interface ListChannelsArgs {
@@ -395,9 +400,7 @@ async function main() {
               args.limit,
               args.cursor,
             );
-            return {
-              content: [{ type: "text", text: JSON.stringify(response) }],
-            };
+            return textResult(response);
           }
 
           case "slack_post_message": {
@@ -411,9 +414,7 @@ async function main() {
               args.channel_id,
               args.text,
             );
-            return {
-              content: [{ type: "text", text: JSON.stringify(response) }],
-            };
+            return textResult(response);
           }
 
           case "slack_reply_to_thread": {
@@ -429,9 +430,7 @@ async function main() {
               args.thread_ts,
               args.text,
             );
-            return {
-              content: [{ type: "text", text: JSON.stringify(response) }],
-            };
+            return textResult(response);
           }
 
           case "slack_add_reaction": {
@@ -446,9 +445,7 @@ async function main() {
               args.timestamp,
               args.reaction,
             );
-            return {
-              content: [{ type: "text", text: JSON.stringify(response) }],
-            };
+            return textResult(response);
           }
 
           case "slack_get_channel_history": {
@@ -461,9 +458,7 @@ async function main() {
               args.channel_id,
               args.limit,
             );
-            return {
-              content: [{ type: "text", text: JSON.stringify(response) }],
-            };
+            return textResult(response);
           }
 
           case "slack_get_thread_replies": {
@@ -478,9 +473,7 @@ async function main() {
               args.channel_id,
               args.thread_ts,
             );
-            return {
-              content: [{ type: "text", text: JSON.stringify(response) }],
-            };
+            return textResult(response);
           }
 
           case "slack_get_users": {
@@ -489,9 +482,7 @@ async function main() {
               args.limit,
               args.cursor,
             );
-            return {
-              content: [{ type: "text", text: JSON.stringify(response) }],
-            };
+            return textResult(response);
           }
 
           case "slack_get_user_profile": {
@@ -501,9 +492,7 @@ async function main() {
               throw new Error("Missing required argument: user_id");
             }
             const response = await slackClient.getUserProfile(args.user_id);
-            return {
-              content: [{ type: "text", text: JSON.stringify(response) }],
-            };
+            return textResult(response);
           }
 
           default:

@@ -10,6 +10,20 @@ export async function fetchJson(
   return response.json();
 }
 
+export const OUTPUT_LIMIT_CHARS = 40_000;
+
+// Serializes an upstream response, truncating it with a label when too large.
+export function textResult(response: unknown) {
+  const text = JSON.stringify(response) ?? "null";
+  if (text.length <= OUTPUT_LIMIT_CHARS) {
+    return { content: [{ type: "text", text }] };
+  }
+  const note = `\n[output truncated: showing ${OUTPUT_LIMIT_CHARS} of ${text.length} characters; use a smaller limit or pagination]`;
+  return {
+    content: [{ type: "text", text: text.slice(0, OUTPUT_LIMIT_CHARS) + note }],
+  };
+}
+
 function errorMessage(error: unknown): string {
   if (error instanceof Error && error.name === "TimeoutError") {
     return `Slack API did not respond within ${UPSTREAM_TIMEOUT_MS / 1000} s (timed out)`;
