@@ -40,5 +40,13 @@ export function describeUpstreamError(error: unknown): string {
   const message = error instanceof Error ? error.message : "Unknown error";
   const status = (error as { status?: unknown } | null)?.status;
   if (typeof status !== "number") return message;
-  return `${upstreamAdvice(status)} Details: ${message}`;
+  return `${upstreamAdvice(status)} Details: ${readableDetails(message)}`;
+}
+
+const HTML_PATTERN = /<!DOCTYPE|<\/?(html|head|body)\b/i;
+
+// Gateways answer with HTML pages; never dump their markup into the message.
+function readableDetails(message: string): string {
+  if (!HTML_PATTERN.test(message)) return message;
+  return "the upstream gateway returned an HTML error page instead of an EverArt API response.";
 }
