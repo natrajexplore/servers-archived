@@ -7,7 +7,7 @@ import {
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { fetch, withUpstreamDeadline, UPSTREAM_TIMEOUT_MS } from "./upstream.js";
-import { limitOutput, parseArgs, upstreamDataError } from "./tool-result.js";
+import { checkResponse, limitOutput, parseArgs, upstreamDataError, upstreamStatusError, UpstreamStatusError } from "./tool-result.js";
 import { z } from 'zod';
 import { zodToJsonSchema } from 'zod-to-json-schema';
 import {
@@ -79,9 +79,7 @@ async function forkProject(
     }
   });
 
-  if (!response.ok) {
-    throw new Error(`GitLab API error: ${response.statusText}`);
-  }
+  checkResponse(response);
 
   return GitLabForkSchema.parse(await response.json());
 }
@@ -105,9 +103,7 @@ async function createBranch(
     }
   );
 
-  if (!response.ok) {
-    throw new Error(`GitLab API error: ${response.statusText}`);
-  }
+  checkResponse(response);
 
   return GitLabReferenceSchema.parse(await response.json());
 }
@@ -131,9 +127,7 @@ async function getFileContents(
     }
   });
 
-  if (!response.ok) {
-    throw new Error(`GitLab API error: ${response.statusText}`);
-  }
+  checkResponse(response);
 
   const data = GitLabContentSchema.parse(await response.json());
   
@@ -166,9 +160,7 @@ async function createIssue(
     }
   );
 
-  if (!response.ok) {
-    throw new Error(`GitLab API error: ${response.statusText}`);
-  }
+  checkResponse(response);
 
   return GitLabIssueSchema.parse(await response.json());
 }
@@ -196,9 +188,7 @@ async function createMergeRequest(
     }
   );
 
-  if (!response.ok) {
-    throw new Error(`GitLab API error: ${response.statusText}`);
-  }
+  checkResponse(response);
 
   return GitLabMergeRequestSchema.parse(await response.json());
 }
@@ -239,9 +229,7 @@ async function createOrUpdateFile(
     body: JSON.stringify(body)
   });
 
-  if (!response.ok) {
-    throw new Error(`GitLab API error: ${response.statusText}`);
-  }
+  checkResponse(response);
 
   return GitLabCreateUpdateFileResponseSchema.parse(await response.json());
 }
@@ -269,9 +257,7 @@ async function createTree(
     }
   );
 
-  if (!response.ok) {
-    throw new Error(`GitLab API error: ${response.statusText}`);
-  }
+  checkResponse(response);
 
   return GitLabTreeSchema.parse(await response.json());
 }
@@ -302,9 +288,7 @@ async function createCommit(
     }
   );
 
-  if (!response.ok) {
-    throw new Error(`GitLab API error: ${response.statusText}`);
-  }
+  checkResponse(response);
 
   return GitLabCommitSchema.parse(await response.json());
 }
@@ -325,9 +309,7 @@ async function searchProjects(
     }
   });
 
-  if (!response.ok) {
-    throw new Error(`GitLab API error: ${response.statusText}`);
-  }
+  checkResponse(response);
 
   const projects = await response.json();
   return GitLabSearchResponseSchema.parse({
@@ -353,9 +335,7 @@ async function createRepository(
     })
   });
 
-  if (!response.ok) {
-    throw new Error(`GitLab API error: ${response.statusText}`);
-  }
+  checkResponse(response);
 
   return GitLabRepositorySchema.parse(await response.json());
 }
@@ -506,6 +486,9 @@ async function callTool(request: z.infer<typeof CallToolRequestSchema>) {
   } catch (error) {
     if (error instanceof z.ZodError) {
       return upstreamDataError(error);
+    }
+    if (error instanceof UpstreamStatusError) {
+      return upstreamStatusError(error);
     }
     throw error;
   }

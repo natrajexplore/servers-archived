@@ -22,6 +22,38 @@ export function upstreamDataError(error: z.ZodError) {
   return { content: [{ type: "text" as const, text }], isError: true };
 }
 
+type UpstreamReply = {
+  ok: boolean;
+  status: number;
+  statusText: string;
+  headers: { get(name: string): string | null };
+};
+
+// GitLab answered with an HTTP error status.
+export class UpstreamStatusError extends Error {
+  constructor(readonly status: number, statusText: string, readonly retryAfter: string | null) {
+    super(`GitLab API error: ${status} ${statusText}`.trim());
+  }
+}
+
+// Throws an UpstreamStatusError unless the reply has a success status.
+export function checkResponse(response: UpstreamReply) {
+  if (response.ok) return;
+  const { status, statusText, headers } = response;
+  throw new UpstreamStatusError(status, statusText, headers.get("retry-after"));
+}
+
+function retryHint({ status, retryAfter }: UpstreamStatusError) {
+  if (status !== 408 && status !== 429 && status < 500) return "Retrying will not help until the request or credentials change.";
+  return retryAfter ? `Retry after ${retryAfter} s.` : "Retrying later may succeed.";
+}
+
+// An upstream error status, as an isError result saying whether to retry.
+export function upstreamStatusError(error: UpstreamStatusError) {
+  const text = `${error.message}. ${retryHint(error)}`;
+  return { content: [{ type: "text" as const, text }], isError: true };
+}
+
 function limitText(text: string, replyChars: number) {
   if (text.length > OUTPUT_LIMIT_CHARS) {
     const omitted = text.length - OUTPUT_LIMIT_CHARS;
