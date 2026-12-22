@@ -13,6 +13,7 @@ import {
   fetchJson,
   textResult,
 } from "./upstream.js";
+import { validateToolArgs } from "./validate.js";
 
 // Type definitions for tool arguments
 interface ListChannelsArgs {
@@ -216,6 +217,17 @@ const getUserProfileTool: Tool = {
   },
 };
 
+const tools: Tool[] = [
+  listChannelsTool,
+  postMessageTool,
+  replyToThreadTool,
+  addReactionTool,
+  getChannelHistoryTool,
+  getThreadRepliesTool,
+  getUsersTool,
+  getUserProfileTool,
+];
+
 class SlackClient {
   private botHeaders: { Authorization: string; "Content-Type": string };
 
@@ -391,6 +403,7 @@ async function main() {
         if (!request.params.arguments) {
           throw new Error("No arguments provided");
         }
+        validateToolArgs(tools, request.params.name, request.params.arguments);
 
         switch (request.params.name) {
           case "slack_list_channels": {
@@ -507,18 +520,7 @@ async function main() {
 
   server.setRequestHandler(ListToolsRequestSchema, async () => {
     console.error("Received ListToolsRequest");
-    return {
-      tools: [
-        listChannelsTool,
-        postMessageTool,
-        replyToThreadTool,
-        addReactionTool,
-        getChannelHistoryTool,
-        getThreadRepliesTool,
-        getUsersTool,
-        getUserProfileTool,
-      ],
-    };
+    return { tools };
   });
 
   const transport = new StdioServerTransport();
