@@ -10,6 +10,7 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import fetch from "node-fetch";
 import open from "open";
+import { firstGenerationId } from "./generation-id.js";
 
 const server = new Server(
   {
@@ -120,7 +121,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
       // Wait for generation to complete
       const completedGen = await client.v1.generations.fetchWithPolling(
-        generation[0].id,
+        firstGenerationId(generation),
       );
 
       const imgUrl = completedGen.image_url;
